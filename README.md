@@ -109,6 +109,8 @@ The main ideas are well known and not mine:
 - Sharing a queue table with `FOR UPDATE SKIP LOCKED`: the [PostgreSQL manual](https://www.postgresql.org/docs/17/sql-select.html).
 - Two entries for each transfer: double-entry bookkeeping.
 
+Built with help from Claude, an AI coding assistant.
+
 ## Licence
 
 [MIT](LICENSE). It covers the code in this repository, not the projects listed above.
