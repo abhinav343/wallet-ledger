@@ -1,0 +1,808 @@
+{
+ "info": {
+  "name": "Wallet Ledger",
+  "description": "Run the folders in order. T numbers match docs/test-plan.md.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "base",
+   "value": "http://127.0.0.1:8080"
+  },
+  {
+   "key": "asha",
+   "value": ""
+  },
+  {
+   "key": "ravi",
+   "value": ""
+  },
+  {
+   "key": "run",
+   "value": ""
+  },
+  {
+   "key": "first",
+   "value": ""
+  }
+ ],
+ "item": [
+  {
+   "name": "1 Set up",
+   "item": [
+    {
+     "name": "Service is up",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/health"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Create Asha",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{base}}/wallets",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"name\": \"Asha\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set('asha', pm.response.json().id);",
+         "pm.collectionVariables.set('run', pm.variables.replaceIn('{{$guid}}'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Create Ravi",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{base}}/wallets",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"name\": \"Ravi\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set('ravi', pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Give Asha 10,000 paise",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-deposit"
+       }
+      ],
+      "url": "{{base}}/wallets/{{asha}}/deposits",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"amount_paise\": 10000}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2 Boundary amounts",
+   "item": [
+    {
+     "name": "T3 one paisa too much",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t3"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 10001}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 422', () => pm.response.to.have.status(422));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount 0",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4-0"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 0}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount -1",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4--1"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": -1}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount 1.5",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4-1.5"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 1.5}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount text",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4-text"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": \"100\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount null",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4-null"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": null}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T4 amount missing",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t4-missing"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T5 one above the largest BIGINT",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t5"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 9223372036854775808}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "asha has 10000 paise",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/{{asha}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));",
+         "pm.test('balance', () => pm.expect(pm.response.json().balance_paise).to.eql(10000));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "ravi has 0 paise",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/{{ravi}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));",
+         "pm.test('balance', () => pm.expect(pm.response.json().balance_paise).to.eql(0));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3 Wrong requests",
+   "item": [
+    {
+     "name": "T6 same wallet",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t6"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{asha}}, \"amount_paise\": 100}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T7 receiver doesn't exist",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t7"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": 999999999, \"amount_paise\": 100}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 404', () => pm.response.to.have.status(404));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T7 wallet doesn't exist",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/999999999"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 404', () => pm.response.to.have.status(404));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T11 no key",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 100}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Broken JSON",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-broken"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": "
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Blank wallet name",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{base}}/wallets",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"name\": \"   \"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 400', () => pm.response.to.have.status(400));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4 Repeated requests",
+   "item": [
+    {
+     "name": "T8 first time",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t8"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 2500}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set('first', pm.response.text());",
+         "pm.test('not marked as a repeat', () => pm.response.to.not.have.header('Idempotent-Replayed'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T8 same request again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t8"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 2500}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.response.to.have.status(201));",
+         "pm.test('same answer', () => pm.expect(pm.response.text()).to.eql(pm.collectionVariables.get('first')));",
+         "pm.test('marked as a repeat', () => pm.response.to.have.header('Idempotent-Replayed', 'true'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "T10 same key, other amount",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "Idempotency-Key",
+        "value": "{{run}}-t8"
+       }
+      ],
+      "url": "{{base}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\"from\": {{asha}}, \"to\": {{ravi}}, \"amount_paise\": 2501}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 409', () => pm.response.to.have.status(409));",
+         "pm.test('says why', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "asha has 7500 paise",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/{{asha}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));",
+         "pm.test('balance', () => pm.expect(pm.response.json().balance_paise).to.eql(7500));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "ravi has 2500 paise",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/{{ravi}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));",
+         "pm.test('balance', () => pm.expect(pm.response.json().balance_paise).to.eql(2500));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5 History",
+   "item": [
+    {
+     "name": "Newest first",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{base}}/wallets/{{asha}}/entries"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.response.to.have.status(200));",
+         "pm.test('amounts', () => pm.expect(pm.response.json().entries.map(e => e.amount_paise)).to.eql([-2500, 10000]));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

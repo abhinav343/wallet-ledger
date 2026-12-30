@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wallet Ledger</title>
+<style>
+  :root { --ink:#16130f; --paper:#ffd23f; --card:#fff8e1; --red:#d7263d; --green:#00693e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.45 "Trebuchet MS", Verdana, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:16px; border-bottom:5px solid var(--ink); padding-bottom:16px; }
+  h1 { font:900 clamp(38px,8vw,76px)/.9 Rockwell, "Roboto Slab", Georgia, serif; margin:0; letter-spacing:-.03em; }
+  h2 { font:900 22px/1.1 Rockwell, "Roboto Slab", Georgia, serif; margin:0 0 12px; }
+  .note { margin:14px 0 24px; }
+  .row { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
+  label { display:block; font-weight:700; font-size:15px; flex:1 1 130px; }
+  input { display:block; width:100%; margin-top:4px; padding:10px; font:inherit; color:inherit; background:#fff; border:2px solid var(--ink); }
+  button { padding:11px 18px; font:inherit; font-weight:700; color:#fff; background:var(--ink); border:2px solid var(--ink); cursor:pointer; }
+  button:hover { background:var(--red); }
+  :focus-visible { outline:4px solid var(--red); outline-offset:2px; }
+  #message { min-height:28px; margin:18px 0; font-weight:700; }
+  #message.bad { color:#9c0d22; }
+  #wallet { background:var(--ink); color:var(--card); padding:26px; margin-bottom:20px; }
+  #balance { font:900 clamp(44px,11vw,104px)/1 Rockwell, "Roboto Slab", Georgia, serif; letter-spacing:-.03em; color:var(--paper); overflow-wrap:anywhere; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:20px; }
+  .card { background:var(--card); border:2px solid var(--ink); padding:20px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:9px 4px; border-bottom:1px solid #16130f55; }
+  td:last-child, th:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .in { color:var(--green); font-weight:700; } .out { color:#9c0d22; font-weight:700; }
+  .scroll { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Wallet<br>Ledger</h1>
+    <form id="open" class="row"><label>Wallet number<input name="id" inputmode="numeric" required pattern="[0-9]+"></label><button>Open</button></form>
+  </header>
+  <p class="note">A test service. The money is not real, and there is no login.</p>
+
+  <form id="create" class="card"><h2>New wallet</h2>
+    <div class="row"><label>Name<input name="name" required maxlength="100" autocomplete="off"></label><button>Create</button></div></form>
+
+  <p id="message" role="status"></p>
+
+  <div id="details" hidden>
+    <section id="wallet"><div><span id="name"></span>, wallet <span id="number"></span></div><div id="balance"></div></section>
+    <div class="cols">
+      <form id="deposit" class="card"><h2>Add test money</h2>
+        <div class="row"><label>Rupees<input name="amount" inputmode="decimal" required autocomplete="off"></label><button>Add</button></div></form>
+      <form id="send" class="card"><h2>Send money</h2>
+        <div class="row"><label>To wallet number<input name="to" inputmode="numeric" required pattern="[0-9]+" autocomplete="off"></label>
+        <label>Rupees<input name="amount" inputmode="decimal" required autocomplete="off"></label><button>Send</button></div></form>
+    </div>
+    <section class="card" style="margin-top:20px"><h2>Last 50 entries</h2>
+      <div class="scroll"><table><thead><tr><th>When</th><th>With</th><th>Amount</th></tr></thead><tbody id="history"></tbody></table></div></section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+
+function say(text, bad) { $('message').textContent = text; $('message').className = bad ? 'bad' : ''; }
+
+// Whole paise in, text out. No decimals are ever used for the sum itself.
+function rupees(paise) {
+  const p = BigInt(Math.abs(paise));
+  return (paise < 0 ? '−' : '') + '₹' + (p / 100n).toLocaleString('en-IN') + '.' + String(p % 100n).padStart(2, '0');
+}
+
+// "12.5" becomes 1250. Returns null for anything that isn't a clean amount.
+function paise(text) {
+  const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(text.trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0')) : null;
+}
+
+async function call(path, body, key) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (key) headers['Idempotency-Key'] = key;
+  const r = await fetch(path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : {});
+  const data = await r.json();
+  if (!r.ok) throw Object.assign(new Error(data.error), { answered: r.status < 500 });
+  return data;
+}
+
+async function show(id) {
+  const [w, h] = await Promise.all([call('/wallets/' + id), call('/wallets/' + id + '/entries')]);
+  current = w.id;
+  $('name').textContent = w.name;
+  $('number').textContent = w.id;
+  $('balance').textContent = rupees(w.balance_paise);
+  $('history').replaceChildren(...h.entries.map(e => {
+    const tr = document.createElement('tr');
+    const cells = [new Date(e.created_at).toLocaleString('en-IN'),
+      (e.amount_paise < 0 ? 'to ' : 'from ') + (e.other_wallet === 1 ? 'test money' : 'wallet ' + e.other_wallet), rupees(e.amount_paise)];
+    for (const c of cells) tr.insertCell().textContent = c;
+    tr.lastChild.className = e.amount_paise < 0 ? 'out' : 'in';
+    return tr;
+  }));
+  $('details').hidden = false;
+}
+
+function onSubmit(id, act) {
+  $(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    try { await act(event.target.elements, event.target); } catch (e) { say(e.message, true); }
+  });
+}
+
+// A payment form keeps one key until it gets a definite answer or is edited. So a
+// double click, or a second try after the network drops, can't pay twice.
+function payment(id, request) {
+  let key = null;
+  $(id).addEventListener('input', () => { key = null; });
+  onSubmit(id, async (fields, form) => {
+    const amount = paise(fields.amount.value);
+    if (!amount) return say('Enter an amount like 250 or 99.50.', true);
+    const { path, body, done } = request(fields, amount);
+    key ??= crypto.randomUUID();
+    try {
+      await call(path, body, key);
+      key = null;
+      form.reset();
+    } catch (e) {
+      if (e.answered) key = null;
+      throw e;
+    }
+    // The money has moved. If only the refresh fails, that must not look like a failed payment.
+    say(done);
+    await show(current).catch(() => say(done + ' Open the wallet again to see the new balance.'));
+  });
+}
+
+onSubmit('open', async f => { await show(f.id.value); say(''); });
+onSubmit('create', async (f, form) => {
+  const w = await call('/wallets', { name: f.name.value });
+  form.reset();
+  await show(w.id);
+  say('Wallet ' + w.id + ' created.');
+});
+payment('deposit', (f, amount) => ({ path: '/wallets/' + current + '/deposits', body: { amount_paise: amount }, done: rupees(amount) + ' added.' }));
+payment('send', (f, amount) => ({ path: '/transfers', body: { from: current, to: Number(f.to.value), amount_paise: amount },
+  done: rupees(amount) + ' sent to wallet ' + f.to.value + '.' }));
+</script>
+</body>
+</html>

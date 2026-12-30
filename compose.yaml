@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: wallet
+      POSTGRES_PASSWORD: local-only # the database is not reachable from outside this compose network
+      POSTGRES_DB: wallet
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      # -h matters: during first setup PostgreSQL answers on its socket before it is really ready
+      test: pg_isready -h 127.0.0.1 -U wallet
+      interval: 2s
+      retries: 30
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://wallet:local-only@db:5432/wallet?sslmode=disable
+      ADDR: :8080
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    ports: ["127.0.0.1:8080:8080"]
+    stop_grace_period: 25s
+volumes:
+  data:
