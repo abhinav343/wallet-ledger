@@ -82,3 +82,33 @@ directly, so HTTP is not included. Transfers from one wallet are slower, because
 - Keys are kept forever. A real service would delete old ones.
 - Every deposit locks the system wallet, so deposits run one at a time.
 - An event that fails 10 times stays in the outbox with its last error, and nobody is told.
+
+## Credits
+
+This repository contains no copied source files from other projects. It is built with these, each under its own licence:
+
+| Used for | Project | Licence |
+|---|---|---|
+| Language and standard library | [Go](https://go.dev), The Go Authors | BSD 3-Clause |
+| Database | [PostgreSQL](https://www.postgresql.org) | PostgreSQL License |
+| Talking to PostgreSQL | [pgx](https://github.com/jackc/pgx), and its [puddle](https://github.com/jackc/puddle), [pgpassfile](https://github.com/jackc/pgpassfile) and [pgservicefile](https://github.com/jackc/pgservicefile), Jack Christensen | MIT |
+| Used by pgx | [x/text](https://pkg.go.dev/golang.org/x/text) and [x/sync](https://pkg.go.dev/golang.org/x/sync), The Go Authors | BSD 3-Clause |
+| API tests | [Newman](https://github.com/postmanlabs/newman), Postman | Apache 2.0 |
+| Page tests | [Selenium](https://github.com/SeleniumHQ/selenium) | Apache 2.0 |
+| Page tests | [pytest](https://github.com/pytest-dev/pytest) | MIT |
+| Base of the Docker image | [Distroless](https://github.com/GoogleContainerTools/distroless), Google | Apache 2.0 |
+| Docker images for building and for the database | [golang](https://github.com/docker-library/golang) | BSD 3-Clause |
+| | [postgres](https://github.com/docker-library/postgres) | MIT |
+| Runs on GitHub | [checkout](https://github.com/actions/checkout), [setup-go](https://github.com/actions/setup-go) and [setup-python](https://github.com/actions/setup-python), GitHub | MIT |
+
+The main ideas are well known and not mine:
+
+- The `Idempotency-Key` and `Idempotent-Replayed` headers, and repeating the first answer: [Stripe's API](https://docs.stripe.com/api/idempotent_requests) and an
+  [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
+- Saving webhooks in the same transaction as the transfer: the [transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) pattern.
+- Sharing a queue table with `FOR UPDATE SKIP LOCKED`: the [PostgreSQL manual](https://www.postgresql.org/docs/17/sql-select.html).
+- Two entries for each transfer: double-entry bookkeeping.
+
+## Licence
+
+[MIT](LICENSE). It covers the code in this repository, not the projects listed above.
